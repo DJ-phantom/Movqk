@@ -25,6 +25,52 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   }
 
   Future<void> _selectRole(String role) async {
+    // Show confirmation dialog
+    bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirm Role Selection'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'You are about to select "${role == AppConstants.roleRider ? "Rider" : "Captain"}" as your role.',
+              style: const TextStyle(fontSize: 16),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'This choice is PERMANENT and cannot be changed later.',
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.red,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Are you sure you want to continue?',
+              style: TextStyle(fontSize: 14),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryColor,
+            ),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
     setState(() {
       _isLoading = true;
       _selectedRole = role;
@@ -33,17 +79,18 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
     try {
       print('Selecting role: $role');
       
-      // Save role locally (this is the primary storage for now)
+      // Update role in Firestore using AuthService
+      await _authService.updateUserRole(role);
+      print('Role updated in Firestore: $role');
+
+      // Also save role locally as backup
       SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setString('user_role', role);
       print('Role saved locally: $role');
 
-      // Small delay to show loading state
-      await Future.delayed(const Duration(milliseconds: 500));
-
       if (!mounted) return;
 
-      // Navigate to home screen
+      // Navigate to home screen based on role
       if (role == AppConstants.roleRider) {
         Navigator.pushReplacement(
           context,
@@ -98,9 +145,20 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
               const SizedBox(height: 16),
               
               const Text(
-                'How would you like to use Movqk?',
+                'This is a one-time selection and cannot be changed later.',
                 style: TextStyle(
                   fontSize: 16,
+                  color: Colors.red,
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              
+              const Text(
+                'Choose carefully based on how you want to use the app.',
+                style: TextStyle(
+                  fontSize: 14,
                   color: Colors.grey,
                 ),
                 textAlign: TextAlign.center,
@@ -131,10 +189,11 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
 
               // Note
               const Text(
-                'You can change your role later in settings',
+                'This choice is permanent and cannot be changed.',
                 style: TextStyle(
                   fontSize: 12,
-                  color: Colors.grey,
+                  color: Colors.red,
+                  fontWeight: FontWeight.w500,
                 ),
                 textAlign: TextAlign.center,
               ),

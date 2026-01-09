@@ -95,11 +95,16 @@ class _LoginScreenState extends State<LoginScreen> {
         }
       } catch (e) {
         print('Error getting user data: $e');
-        // If can't get user data, go to role selection (user can select role again)
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const RoleSelectionScreen()),
-        );
+        // If can't get user data, show error and stay on login
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed to load user profile: ${e.toString()}'),
+              backgroundColor: AppTheme.errorColor,
+              duration: const Duration(seconds: 5),
+            ),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {

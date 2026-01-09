@@ -5,7 +5,6 @@ import '../core/theme/app_theme.dart';
 import '../services/auth_service.dart';
 import '../models/user_model.dart';
 import '../auth/login/login_screen.dart';
-import '../role/role_selection_screen.dart';
 import 'edit_profile_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -101,32 +100,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               }
             },
             child: const Text('Logout', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _switchRole() async {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Switch Role'),
-        content: const Text('Do you want to switch between Rider and Captain modes?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const RoleSelectionScreen()),
-              );
-            },
-            child: const Text('Switch Role'),
           ),
         ],
       ),
@@ -250,13 +223,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ).then((_) => _loadUserData());
                     },
-                  ),
-                  
-                  _ProfileMenuItem(
-                    icon: Icons.swap_horiz,
-                    title: 'Switch Role',
-                    subtitle: 'Change between Rider and Captain',
-                    onTap: _switchRole,
                   ),
                   
                   _ProfileMenuItem(

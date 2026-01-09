@@ -84,12 +84,28 @@ class LocationService {
     );
   }
 
-  // Listen to position changes
+  // Listen to position changes with optimized settings
   Stream<Position> getPositionStream() {
     return Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.high,
-        distanceFilter: 10, // Update every 10 meters
+        distanceFilter: 5, // Update every 5 meters
+        timeLimit: Duration(seconds: 10),
+      ),
+    );
+  }
+
+  // Get position stream with custom settings
+  Stream<Position> getPositionStreamWithSettings({
+    LocationAccuracy accuracy = LocationAccuracy.high,
+    int distanceFilter = 5,
+    Duration? timeLimit,
+  }) {
+    return Geolocator.getPositionStream(
+      locationSettings: LocationSettings(
+        accuracy: accuracy,
+        distanceFilter: distanceFilter,
+        timeLimit: timeLimit,
       ),
     );
   }

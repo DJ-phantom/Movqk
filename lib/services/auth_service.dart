@@ -20,7 +20,7 @@ class AuthService {
       print('AuthService: Email: $email');
       print('AuthService: Name: $name');
       
-      // Create user directly without checking existence first (Firebase will handle duplicates)
+      // Create user with Firebase Auth
       print('AuthService: Creating user with Firebase Auth...');
       UserCredential result = await _auth.createUserWithEmailAndPassword(
         email: email,
@@ -33,7 +33,24 @@ class AuthService {
       );
       print('AuthService: User created successfully. UID: ${result.user?.uid}');
 
-      // Send email verification immediately
+      // Create Firestore document using UID as document ID
+      if (result.user != null) {
+        print('AuthService: Creating Firestore document with UID: ${result.user!.uid}');
+        await _firestore.collection('users').doc(result.user!.uid).set({
+          'name': name,
+          'email': email,
+          'role': '', // Empty initially, will be set during role selection
+          'createdAt': FieldValue.serverTimestamp(),
+        }).timeout(
+          const Duration(seconds: 10),
+          onTimeout: () {
+            throw Exception('Failed to create user profile. Please try again.');
+          },
+        );
+        print('AuthService: Firestore document created successfully');
+      }
+
+      // Send email verification
       print('AuthService: Sending email verification...');
       await result.user?.sendEmailVerification().timeout(
         const Duration(seconds: 10),
@@ -42,24 +59,6 @@ class AuthService {
         },
       );
       print('AuthService: Email verification sent');
-
-      // Create user document in Firestore
-      if (result.user != null) {
-        print('AuthService: Creating Firestore document...');
-        await _firestore.collection('users').doc(result.user!.uid).set({
-          'name': name,
-          'email': email,
-          'role': '', // Will be set during role selection
-          'isOnline': false,
-          'createdAt': DateTime.now().toIso8601String(),
-        }).timeout(
-          const Duration(seconds: 10),
-          onTimeout: () {
-            print('AuthService: Firestore timeout, but user created successfully');
-          },
-        );
-        print('AuthService: Firestore document created successfully');
-      }
 
       print('AuthService: Signup process completed successfully');
       return result;

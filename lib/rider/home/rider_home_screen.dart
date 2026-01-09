@@ -140,8 +140,7 @@ class _HomeTabState extends State<_HomeTab> {
     });
 
     try {
-      // Using OpenRouteService (free OpenStreetMap routing)
-      // You can also use OSRM (Open Source Routing Machine) as an alternative
+      // Using OSRM (Open Source Routing Machine) - free OpenStreetMap routing
       final url = Uri.parse(
         'https://router.project-osrm.org/route/v1/driving/'
         '${_pickupLocation!.longitude},${_pickupLocation!.latitude};'
@@ -378,7 +377,7 @@ class _HomeTabState extends State<_HomeTab> {
           // OpenStreetMap
           Expanded(
             flex: 2,
-            child: Container(
+            child: SizedBox(
               width: double.infinity,
               child: Stack(
                 children: [

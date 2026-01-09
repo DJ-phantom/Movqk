@@ -69,9 +69,9 @@ class _SplashScreenState extends State<SplashScreen> {
           _navigateToHome(userData.role);
         }
       } catch (e) {
-        // If can't get user data, go to role selection
+        // If can't get user data, go to login screen to retry
         print('Error getting user data: $e');
-        _navigateToRoleSelection();
+        _navigateToLogin();
       }
     } catch (e) {
       print('Error during app initialization: $e');
