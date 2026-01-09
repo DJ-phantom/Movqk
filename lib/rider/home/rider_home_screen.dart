@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 import '../../core/theme/app_theme.dart';
 import '../../services/auth_service.dart';
 import '../../services/location_service.dart';
-import '../../auth/login/login_screen.dart';
 import '../booking/vehicle_selection_screen.dart';
 import '../../history/ride_history_screen.dart';
 import '../../profile/profile_screen.dart';
@@ -73,24 +77,143 @@ class _HomeTabState extends State<_HomeTab> {
   final LocationService _locationService = LocationService.instance;
   final _pickupController = TextEditingController();
   final _dropController = TextEditingController();
+  final MapController _mapController = MapController();
   
   bool _isLoadingLocation = false;
   Position? _currentPosition;
+  LatLng? _currentLatLng;
+  bool _hasLocationPermission = false;
+  
+  // Map interaction variables
+  LatLng? _pickupLocation;
+  LatLng? _dropLocation;
+  bool _isSelectingPickup = true; // true for pickup, false for drop
+  
+  // Routing variables
+  List<LatLng> _routePoints = [];
+  bool _isLoadingRoute = false;
 
   @override
   void initState() {
     super.initState();
-    _getCurrentLocation();
+    _requestLocationPermission();
   }
 
   @override
   void dispose() {
     _pickupController.dispose();
     _dropController.dispose();
+    _mapController.dispose();
     super.dispose();
   }
 
+  Future<void> _requestLocationPermission() async {
+    final status = await Permission.location.request();
+    if (status == PermissionStatus.granted) {
+      setState(() {
+        _hasLocationPermission = true;
+      });
+      _getCurrentLocation();
+    } else {
+      setState(() {
+        _hasLocationPermission = false;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Location permission is required to show your current location'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _getRoute() async {
+    if (_pickupLocation == null || _dropLocation == null) {
+      return;
+    }
+
+    setState(() {
+      _isLoadingRoute = true;
+      _routePoints.clear();
+    });
+
+    try {
+      // Using OpenRouteService (free OpenStreetMap routing)
+      // You can also use OSRM (Open Source Routing Machine) as an alternative
+      final url = Uri.parse(
+        'https://router.project-osrm.org/route/v1/driving/'
+        '${_pickupLocation!.longitude},${_pickupLocation!.latitude};'
+        '${_dropLocation!.longitude},${_dropLocation!.latitude}'
+        '?overview=full&geometries=geojson'
+      );
+
+      final response = await http.get(url);
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        
+        if (data['routes'] != null && data['routes'].isNotEmpty) {
+          final route = data['routes'][0];
+          final geometry = route['geometry'];
+          
+          if (geometry != null && geometry['coordinates'] != null) {
+            final coordinates = geometry['coordinates'] as List;
+            
+            setState(() {
+              _routePoints = coordinates.map<LatLng>((coord) {
+                return LatLng(coord[1].toDouble(), coord[0].toDouble());
+              }).toList();
+            });
+          }
+        }
+      } else {
+        // Fallback: draw a straight line if routing fails
+        setState(() {
+          _routePoints = [_pickupLocation!, _dropLocation!];
+        });
+        
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Routing service unavailable, showing direct line'),
+              backgroundColor: Colors.orange,
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      // Fallback: draw a straight line if there's an error
+      setState(() {
+        _routePoints = [_pickupLocation!, _dropLocation!];
+      });
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error getting route: ${e.toString()}'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingRoute = false;
+        });
+      }
+    }
+  }
+
   Future<void> _getCurrentLocation() async {
+    if (!_hasLocationPermission) {
+      await _requestLocationPermission();
+      return;
+    }
+
     setState(() {
       _isLoadingLocation = true;
     });
@@ -99,6 +222,16 @@ class _HomeTabState extends State<_HomeTab> {
       Position? position = await _locationService.getCurrentPosition();
       if (position != null) {
         _currentPosition = position;
+        _currentLatLng = LatLng(position.latitude, position.longitude);
+        
+        // Set current location as pickup if not already set
+        if (_pickupLocation == null) {
+          _pickupLocation = _currentLatLng;
+        }
+        
+        // Center map on user's location
+        _mapController.move(_currentLatLng!, 15.0);
+        
         String address = await _locationService.getAddressFromCoordinates(
           position.latitude,
           position.longitude,
@@ -124,21 +257,98 @@ class _HomeTabState extends State<_HomeTab> {
     }
   }
 
-  void _bookRide() {
-    if (_pickupController.text.isEmpty) {
+  void _onMapTap(TapPosition tapPosition, LatLng point) async {
+    if (_isSelectingPickup) {
+      setState(() {
+        _pickupLocation = point;
+        _isSelectingPickup = false; // Next tap will be for drop location
+        _routePoints.clear(); // Clear existing route
+      });
+      
+      // Update pickup address
+      try {
+        String address = await _locationService.getAddressFromCoordinates(
+          point.latitude,
+          point.longitude,
+        );
+        _pickupController.text = address;
+      } catch (e) {
+        _pickupController.text = 'Selected Location';
+      }
+      
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please set pickup location'),
+          content: Text('Pickup location set. Tap again to set drop location.'),
+          backgroundColor: Colors.green,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } else {
+      setState(() {
+        _dropLocation = point;
+      });
+      
+      // Update drop address
+      try {
+        String address = await _locationService.getAddressFromCoordinates(
+          point.latitude,
+          point.longitude,
+        );
+        _dropController.text = address;
+      } catch (e) {
+        _dropController.text = 'Selected Destination';
+      }
+      
+      // Get route between pickup and drop locations
+      _getRoute();
+      
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Drop location set. Calculating route...'),
+          backgroundColor: Colors.blue,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  void _resetLocations() {
+    setState(() {
+      _pickupLocation = _currentLatLng;
+      _dropLocation = null;
+      _isSelectingPickup = true;
+      _routePoints.clear(); // Clear the route
+    });
+    
+    if (_currentLatLng != null) {
+      _pickupController.text = 'Current Location';
+    }
+    _dropController.clear();
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Locations reset. Tap on map to set pickup location.'),
+        backgroundColor: Colors.orange,
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  void _bookRide() {
+    if (_pickupLocation == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please set pickup location by tapping on the map'),
           backgroundColor: Colors.orange,
         ),
       );
       return;
     }
 
-    if (_dropController.text.isEmpty) {
+    if (_dropLocation == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please set drop location'),
+          content: Text('Please set drop location by tapping on the map'),
           backgroundColor: Colors.orange,
         ),
       );
@@ -165,38 +375,150 @@ class _HomeTabState extends State<_HomeTab> {
       ),
       body: Column(
         children: [
-          // Map placeholder
+          // OpenStreetMap
           Expanded(
             flex: 2,
             child: Container(
               width: double.infinity,
-              color: Colors.grey[200],
               child: Stack(
                 children: [
-                  const Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.map,
-                          size: 80,
-                          color: Colors.grey,
-                        ),
-                        SizedBox(height: 16),
-                        Text(
-                          'Google Maps will be integrated here',
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: Colors.grey,
-                          ),
-                        ),
-                      ],
+                  FlutterMap(
+                    mapController: _mapController,
+                    options: MapOptions(
+                      initialCenter: _currentLatLng ?? const LatLng(28.6139, 77.2090), // Default to Delhi
+                      initialZoom: 15.0,
+                      minZoom: 5.0,
+                      maxZoom: 18.0,
+                      onTap: _onMapTap,
                     ),
+                    children: [
+                      TileLayer(
+                        urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'com.example.movqk',
+                        maxZoom: 18,
+                      ),
+                      // Polyline layer for route
+                      if (_routePoints.isNotEmpty)
+                        PolylineLayer(
+                          polylines: [
+                            Polyline(
+                              points: _routePoints,
+                              strokeWidth: 4.0,
+                              color: Colors.blue,
+                              borderStrokeWidth: 2.0,
+                              borderColor: Colors.white,
+                            ),
+                          ],
+                        ),
+                      MarkerLayer(
+                        markers: [
+                          // Current location marker (blue dot)
+                          if (_currentLatLng != null)
+                            Marker(
+                              point: _currentLatLng!,
+                              width: 20,
+                              height: 20,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.blue,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 3,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.3),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          // Pickup location marker (green)
+                          if (_pickupLocation != null)
+                            Marker(
+                              point: _pickupLocation!,
+                              width: 40,
+                              height: 40,
+                              child: const Icon(
+                                Icons.radio_button_checked,
+                                color: Colors.green,
+                                size: 40,
+                              ),
+                            ),
+                          // Drop location marker (red)
+                          if (_dropLocation != null)
+                            Marker(
+                              point: _dropLocation!,
+                              width: 40,
+                              height: 40,
+                              child: const Icon(
+                                Icons.location_on,
+                                color: Colors.red,
+                                size: 40,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
+                  
+                  // Map instruction overlay
+                  if (_pickupLocation == null || _dropLocation == null || _isLoadingRoute)
+                    Positioned(
+                      top: 20,
+                      left: 20,
+                      right: 20,
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.7),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (_isLoadingRoute) ...[
+                              const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              const Text(
+                                'Calculating route...',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ] else ...[
+                              Text(
+                                _pickupLocation == null 
+                                    ? 'Tap on map to set pickup location'
+                                    : 'Tap on map to set drop location',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
                   
                   // Current location button
                   Positioned(
-                    bottom: 20,
+                    bottom: 80,
                     right: 20,
                     child: FloatingActionButton(
                       mini: true,
@@ -208,6 +530,18 @@ class _HomeTabState extends State<_HomeTab> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.my_location),
+                    ),
+                  ),
+                  
+                  // Reset locations button
+                  Positioned(
+                    bottom: 20,
+                    right: 20,
+                    child: FloatingActionButton(
+                      mini: true,
+                      backgroundColor: Colors.orange,
+                      onPressed: _resetLocations,
+                      child: const Icon(Icons.refresh),
                     ),
                   ),
                 ],
@@ -235,36 +569,36 @@ class _HomeTabState extends State<_HomeTab> {
                 // Pickup location
                 TextField(
                   controller: _pickupController,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Pickup Location',
-                    prefixIcon: Icon(Icons.radio_button_checked, color: Colors.green),
-                    border: OutlineInputBorder(),
+                    prefixIcon: Icon(
+                      Icons.radio_button_checked, 
+                      color: _pickupLocation != null ? Colors.green : Colors.grey,
+                    ),
+                    border: const OutlineInputBorder(),
+                    suffixIcon: _pickupLocation != null 
+                        ? const Icon(Icons.check_circle, color: Colors.green)
+                        : null,
                   ),
                   readOnly: true,
-                  onTap: () {
-                    // In a real app, open location picker
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Location picker will be implemented'),
-                        backgroundColor: Colors.blue,
-                      ),
-                    );
-                  },
                 ),
                 const SizedBox(height: 16),
 
                 // Drop location
                 TextField(
                   controller: _dropController,
-                  decoration: const InputDecoration(
-                    labelText: 'Where to?',
-                    prefixIcon: Icon(Icons.location_on, color: Colors.red),
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: 'Drop Location',
+                    prefixIcon: Icon(
+                      Icons.location_on, 
+                      color: _dropLocation != null ? Colors.red : Colors.grey,
+                    ),
+                    border: const OutlineInputBorder(),
+                    suffixIcon: _dropLocation != null 
+                        ? const Icon(Icons.check_circle, color: Colors.green)
+                        : null,
                   ),
-                  onTap: () {
-                    // Mock drop location selection
-                    _dropController.text = 'Sample Destination';
-                  },
+                  readOnly: true,
                 ),
                 const SizedBox(height: 24),
 
