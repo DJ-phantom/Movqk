@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "29787403740",
+    "project_id": "movqk-87457",
+    "storage_bucket": "movqk-87457.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:29787403740:android:1a35b54dcb09fbeff60b19",
+        "android_client_info": {
+          "package_name": "com.example.movqk"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAJs6_WdgKO5V_ljtRuNRaiA4NtiPWFnLg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
