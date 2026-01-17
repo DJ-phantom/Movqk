@@ -9,6 +9,7 @@ import '../../models/ride_model.dart';
 import 'ride_found_screen.dart';
 
 class RideSearchingScreen extends StatefulWidget {
+  final String rideId;
   final String pickup;
   final String drop;
   final String vehicleType;
@@ -16,6 +17,7 @@ class RideSearchingScreen extends StatefulWidget {
 
   const RideSearchingScreen({
     super.key,
+    required this.rideId,
     required this.pickup,
     required this.drop,
     required this.vehicleType,
@@ -30,13 +32,12 @@ class _RideSearchingScreenState extends State<RideSearchingScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   final AuthService _authService = AuthService();
   Timer? _timeoutTimer;
-  String? _rideId;
   StreamSubscription? _rideSubscription;
 
   @override
   void initState() {
     super.initState();
-    _createRideRequest();
+    _listenToRideUpdates();
     _startTimeout();
   }
 
@@ -47,41 +48,14 @@ class _RideSearchingScreenState extends State<RideSearchingScreen> {
     super.dispose();
   }
 
-  Future<void> _createRideRequest() async {
-    try {
-      // Create ride request
-      RideModel ride = RideModel(
-        id: '', // Will be set by Firestore
-        riderId: _authService.currentUser!.uid,
-        pickup: widget.pickup,
-        drop: widget.drop,
-        status: AppConstants.rideStatusSearching,
-        price: widget.fare,
-        vehicleType: widget.vehicleType,
-        createdAt: DateTime.now(),
-      );
-
-      String rideId = await _firestoreService.createRide(ride);
-      _rideId = rideId;
-
-      // Listen for ride updates
-      _rideSubscription = _firestoreService.getRideById(rideId).listen((rideModel) {
-        if (rideModel != null && rideModel.status == AppConstants.rideStatusAccepted) {
-          // Ride accepted by captain
-          _navigateToRideFound(rideModel);
-        }
-      });
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to create ride request: ${e.toString()}'),
-            backgroundColor: AppTheme.errorColor,
-          ),
-        );
-        Navigator.pop(context);
+  void _listenToRideUpdates() {
+    // Listen for ride updates using the provided rideId
+    _rideSubscription = _firestoreService.getRideById(widget.rideId).listen((rideModel) {
+      if (rideModel != null && rideModel.status == AppConstants.rideStatusAccepted) {
+        // Ride accepted by captain
+        _navigateToRideFound(rideModel);
       }
-    }
+    });
   }
 
   void _startTimeout() {

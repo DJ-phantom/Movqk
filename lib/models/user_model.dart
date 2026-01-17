@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 class UserModel {
   final String id;
   final String name;
@@ -22,7 +24,9 @@ class UserModel {
       email: map['email'] ?? '',
       role: map['role'] ?? '',
       isOnline: map['isOnline'] ?? false,
-      createdAt: DateTime.parse(map['createdAt']),
+      createdAt: map['createdAt'] != null 
+          ? (map['createdAt'] as Timestamp).toDate()
+          : DateTime.now(),
     );
   }
 
@@ -32,7 +36,7 @@ class UserModel {
       'email': email,
       'role': role,
       'isOnline': isOnline,
-      'createdAt': createdAt.toIso8601String(),
+      'createdAt': FieldValue.serverTimestamp(),
     };
   }
 

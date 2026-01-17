@@ -20,6 +20,7 @@ class CaptainService {
     required bool isOnline,
     double lat = 0.0,
     double lng = 0.0,
+    String vehicleType = 'bike',
   }) async {
     try {
       // Check if captain document already exists
@@ -35,6 +36,7 @@ class CaptainService {
           'isOnline': isOnline,
           'lat': lat,
           'lng': lng,
+          'vehicleType': vehicleType,
           'updatedAt': FieldValue.serverTimestamp(),
         });
       } else {
@@ -44,6 +46,7 @@ class CaptainService {
           'isOnline': isOnline,
           'lat': lat,
           'lng': lng,
+          'vehicleType': vehicleType,
           'updatedAt': FieldValue.serverTimestamp(),
         });
       }

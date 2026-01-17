@@ -1,21 +1,26 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
-import '../../models/ride_model.dart';
-import 'payment_screen.dart';
+import '../home/rider_home_screen.dart';
 
 class RideCompletedScreen extends StatelessWidget {
-  final RideModel ride;
+  final double fare;
+  final String paymentMethod;
+  final String pickup;
+  final String drop;
 
   const RideCompletedScreen({
     super.key,
-    required this.ride,
+    required this.fare,
+    required this.paymentMethod,
+    required this.pickup,
+    required this.drop,
   });
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Ride Completed'),
+        title: const Text('Payment Successful'),
         automaticallyImplyLeading: false,
       ),
       body: Padding(
@@ -39,7 +44,7 @@ class RideCompletedScreen extends StatelessWidget {
             const SizedBox(height: 24),
 
             const Text(
-              'Ride Completed!',
+              'Payment Successful!',
               style: TextStyle(
                 fontSize: 28,
                 fontWeight: FontWeight.bold,
@@ -48,16 +53,18 @@ class RideCompletedScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
 
-            const Text(
-              'Thank you for riding with us',
-              style: TextStyle(
+            Text(
+              paymentMethod == 'wallet' 
+                  ? 'Amount deducted from your wallet'
+                  : 'Cash payment confirmed',
+              style: const TextStyle(
                 fontSize: 16,
                 color: Colors.grey,
               ),
             ),
             const SizedBox(height: 32),
 
-            // Trip summary card
+            // Payment summary card
             Card(
               elevation: 4,
               child: Padding(
@@ -66,7 +73,7 @@ class RideCompletedScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Trip Summary',
+                      'Payment Summary',
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
@@ -81,7 +88,7 @@ class RideCompletedScreen extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            ride.pickup,
+                            pickup,
                             style: const TextStyle(fontSize: 16),
                           ),
                         ),
@@ -94,7 +101,7 @@ class RideCompletedScreen extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            ride.drop,
+                            drop,
                             style: const TextStyle(fontSize: 16),
                           ),
                         ),
@@ -102,48 +109,27 @@ class RideCompletedScreen extends StatelessWidget {
                     ),
                     const Divider(height: 32),
 
-                    // Trip details
+                    // Payment details
                     _DetailRow(
-                      label: 'Distance',
-                      value: '5.2 km', // Mock data
+                      label: 'Payment Method',
+                      value: paymentMethod == 'wallet' ? 'Wallet' : 'Cash',
                     ),
                     const SizedBox(height: 12),
                     _DetailRow(
-                      label: 'Duration',
-                      value: '18 mins', // Mock data
+                      label: 'Amount Paid',
+                      value: '₹${fare.toInt()}',
+                      isTotal: true,
                     ),
                     const SizedBox(height: 12),
                     _DetailRow(
-                      label: 'Vehicle',
-                      value: ride.vehicleType.toUpperCase(),
+                      label: 'Status',
+                      value: 'Paid',
+                      valueColor: Colors.green,
                     ),
                     const SizedBox(height: 12),
                     _DetailRow(
                       label: 'Date & Time',
-                      value: _formatDateTime(ride.createdAt),
-                    ),
-                    const Divider(height: 32),
-
-                    // Fare breakdown
-                    _DetailRow(
-                      label: 'Base Fare',
-                      value: '₹${(ride.price * 0.8).toInt()}', // Mock calculation
-                    ),
-                    const SizedBox(height: 8),
-                    _DetailRow(
-                      label: 'Distance Charge',
-                      value: '₹${(ride.price * 0.2).toInt()}', // Mock calculation
-                    ),
-                    const SizedBox(height: 8),
-                    _DetailRow(
-                      label: 'Taxes',
-                      value: '₹0',
-                    ),
-                    const Divider(height: 16),
-                    _DetailRow(
-                      label: 'Total Fare',
-                      value: '₹${ride.price.toInt()}',
-                      isTotal: true,
+                      value: _formatDateTime(DateTime.now()),
                     ),
                   ],
                 ),
@@ -151,24 +137,23 @@ class RideCompletedScreen extends StatelessWidget {
             ),
             const Spacer(),
 
-            // Pay button
+            // Done button
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: () {
-                  Navigator.push(
+                  Navigator.pushAndRemoveUntil(
                     context,
-                    MaterialPageRoute(
-                      builder: (context) => PaymentScreen(ride: ride),
-                    ),
+                    MaterialPageRoute(builder: (context) => const RiderHomeScreen()),
+                    (route) => false,
                   );
                 },
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
-                child: Text(
-                  'Pay ₹${ride.price.toInt()}',
-                  style: const TextStyle(fontSize: 18),
+                child: const Text(
+                  'Done',
+                  style: TextStyle(fontSize: 18),
                 ),
               ),
             ),
@@ -187,11 +172,13 @@ class _DetailRow extends StatelessWidget {
   final String label;
   final String value;
   final bool isTotal;
+  final Color? valueColor;
 
   const _DetailRow({
     required this.label,
     required this.value,
     this.isTotal = false,
+    this.valueColor,
   });
 
   @override
@@ -212,7 +199,7 @@ class _DetailRow extends StatelessWidget {
           style: TextStyle(
             fontSize: isTotal ? 18 : 16,
             fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
-            color: isTotal ? AppTheme.primaryColor : null,
+            color: valueColor ?? (isTotal ? AppTheme.primaryColor : null),
           ),
         ),
       ],

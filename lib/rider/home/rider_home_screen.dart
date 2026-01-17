@@ -6,11 +6,16 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../../core/theme/app_theme.dart';
+import '../../core/constants/app_constants.dart';
 import '../../services/auth_service.dart';
 import '../../services/location_service.dart';
+import '../../services/firestore_service.dart';
+import '../../models/ride_model.dart';
+import '../booking/ride_searching_screen.dart';
 import '../booking/vehicle_selection_screen.dart';
 import '../../history/ride_history_screen.dart';
 import '../../profile/profile_screen.dart';
+import '../../wallet/wallet_screen.dart';
 
 class RiderHomeScreen extends StatefulWidget {
   const RiderHomeScreen({super.key});
@@ -354,12 +359,17 @@ class _HomeTabState extends State<_HomeTab> {
       return;
     }
 
+    // Navigate to vehicle selection screen (restored original flow)
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => VehicleSelectionScreen(
           pickup: _pickupController.text,
           drop: _dropController.text,
+          pickupLat: _pickupLocation!.latitude,
+          pickupLng: _pickupLocation!.longitude,
+          dropLat: _dropLocation!.latitude,
+          dropLng: _dropLocation!.longitude,
         ),
       ),
     );
@@ -626,164 +636,7 @@ class _WalletTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Wallet'),
-        automaticallyImplyLeading: false,
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            // Balance Card
-            Card(
-              elevation: 4,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [AppTheme.primaryColor, AppTheme.primaryColor.withOpacity(0.7)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Wallet Balance',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 16,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      '₹250.00',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Add money feature coming soon')),
-                              );
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: AppTheme.primaryColor,
-                            ),
-                            child: const Text('Add Money'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Send money feature coming soon')),
-                              );
-                            },
-                            style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: Colors.white),
-                              foregroundColor: Colors.white,
-                            ),
-                            child: const Text('Send'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            
-            // Quick Actions
-            Row(
-              children: [
-                Expanded(
-                  child: _QuickActionCard(
-                    icon: Icons.credit_card,
-                    title: 'Cards',
-                    subtitle: '2 cards',
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Card management coming soon')),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _QuickActionCard(
-                    icon: Icons.history,
-                    title: 'Transactions',
-                    subtitle: 'View all',
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Transaction history coming soon')),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            
-            // Recent Transactions
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Recent Transactions',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            
-            Expanded(
-              child: ListView(
-                children: [
-                  _TransactionTile(
-                    icon: Icons.remove_circle,
-                    title: 'Ride Payment',
-                    subtitle: 'Today, 2:30 PM',
-                    amount: '-₹120',
-                    isDebit: true,
-                  ),
-                  _TransactionTile(
-                    icon: Icons.add_circle,
-                    title: 'Wallet Top-up',
-                    subtitle: 'Yesterday, 5:15 PM',
-                    amount: '+₹500',
-                    isDebit: false,
-                  ),
-                  _TransactionTile(
-                    icon: Icons.remove_circle,
-                    title: 'Ride Payment',
-                    subtitle: '2 days ago, 9:45 AM',
-                    amount: '-₹80',
-                    isDebit: true,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    return const WalletScreen();
   }
 }
 

@@ -6,6 +6,7 @@ class CaptainModel {
   final bool isOnline;
   final double lat;
   final double lng;
+  final String vehicleType; // Added vehicle type
   final DateTime? updatedAt;
 
   CaptainModel({
@@ -14,6 +15,7 @@ class CaptainModel {
     required this.isOnline,
     required this.lat,
     required this.lng,
+    required this.vehicleType,
     this.updatedAt,
   });
 
@@ -24,6 +26,7 @@ class CaptainModel {
       'isOnline': isOnline,
       'lat': lat,
       'lng': lng,
+      'vehicleType': vehicleType,
       'updatedAt': FieldValue.serverTimestamp(),
     };
   }
@@ -36,6 +39,7 @@ class CaptainModel {
       isOnline: map['isOnline'] ?? false,
       lat: (map['lat'] ?? 0.0).toDouble(),
       lng: (map['lng'] ?? 0.0).toDouble(),
+      vehicleType: map['vehicleType'] ?? 'bike',
       updatedAt: map['updatedAt'] != null 
           ? (map['updatedAt'] as Timestamp).toDate()
           : null,
@@ -49,6 +53,7 @@ class CaptainModel {
     bool? isOnline,
     double? lat,
     double? lng,
+    String? vehicleType,
     DateTime? updatedAt,
   }) {
     return CaptainModel(
@@ -57,6 +62,7 @@ class CaptainModel {
       isOnline: isOnline ?? this.isOnline,
       lat: lat ?? this.lat,
       lng: lng ?? this.lng,
+      vehicleType: vehicleType ?? this.vehicleType,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }

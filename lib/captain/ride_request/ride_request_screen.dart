@@ -5,6 +5,7 @@ import '../../core/theme/app_theme.dart';
 import '../../models/ride_model.dart';
 import '../../services/firestore_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/rejected_rides_service.dart';
 import '../tracking/captain_ride_progress_screen.dart';
 
 class RideRequestScreen extends StatefulWidget {
@@ -22,6 +23,7 @@ class RideRequestScreen extends StatefulWidget {
 class _RideRequestScreenState extends State<RideRequestScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   final AuthService _authService = AuthService();
+  final RejectedRidesService _rejectedRidesService = RejectedRidesService();
   Timer? _timeoutTimer;
   bool _isProcessing = false;
 
@@ -51,11 +53,13 @@ class _RideRequestScreenState extends State<RideRequestScreen> {
     });
 
     try {
-      await _firestoreService.updateRideStatus(
-        widget.ride.id,
-        AppConstants.rideStatusAccepted,
-        captainId: _authService.currentUser!.uid,
-      );
+      final captainId = _authService.currentUser?.uid;
+      if (captainId == null) {
+        throw Exception('Captain not authenticated');
+      }
+
+      // Use atomic transaction to accept ride
+      await _firestoreService.acceptRide(widget.ride.id, captainId);
 
       if (!mounted) return;
 
@@ -64,7 +68,7 @@ class _RideRequestScreenState extends State<RideRequestScreen> {
         MaterialPageRoute(
           builder: (context) => CaptainRideProgressScreen(
             ride: widget.ride.copyWith(
-              captainId: _authService.currentUser!.uid,
+              captainId: captainId,
               status: AppConstants.rideStatusAccepted,
             ),
           ),
@@ -78,6 +82,7 @@ class _RideRequestScreenState extends State<RideRequestScreen> {
             backgroundColor: AppTheme.errorColor,
           ),
         );
+        Navigator.pop(context); // Close the dialog on error
       }
     } finally {
       if (mounted) {
@@ -88,8 +93,20 @@ class _RideRequestScreenState extends State<RideRequestScreen> {
     }
   }
 
-  void _rejectRide() {
-    Navigator.pop(context);
+  void _rejectRide() async {
+    // Mark this ride as rejected so it doesn't appear again
+    await _rejectedRidesService.rejectRide(widget.ride.id);
+    
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ride rejected. It won\'t appear again.'),
+          backgroundColor: Colors.orange,
+          duration: Duration(seconds: 2),
+        ),
+      );
+      Navigator.pop(context);
+    }
   }
 
   @override

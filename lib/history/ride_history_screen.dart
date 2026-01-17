@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/constants/app_constants.dart';
 import '../core/theme/app_theme.dart';
 import '../models/ride_model.dart';
@@ -16,6 +17,7 @@ class RideHistoryScreen extends StatefulWidget {
 class _RideHistoryScreenState extends State<RideHistoryScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   final AuthService _authService = AuthService();
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   List<RideModel> _rides = [];
   bool _isLoading = true;
   String _userRole = '';
@@ -30,96 +32,122 @@ class _RideHistoryScreenState extends State<RideHistoryScreen> {
     try {
       SharedPreferences prefs = await SharedPreferences.getInstance();
       _userRole = prefs.getString('user_role') ?? '';
+      
+      print('User role loaded: $_userRole');
+      
+      if (_userRole.isEmpty) {
+        print('WARNING: User role is empty! Checking both rider and captain rides.');
+      }
+      
       _loadRideHistory();
     } catch (e) {
       print('Error loading user role: $e');
-      _loadMockData();
+      if (mounted) {
+        setState(() {
+          _rides = [];
+          _isLoading = false;
+        });
+      }
     }
   }
 
   Future<void> _loadRideHistory() async {
     try {
       if (_authService.currentUser == null) {
-        _loadMockData();
+        print('ERROR: No authenticated user found!');
+        setState(() {
+          _rides = [];
+          _isLoading = false;
+        });
         return;
       }
 
-      // Try to load from Firestore
-      _firestoreService.getUserRides(_authService.currentUser!.uid, _userRole).listen(
-        (rides) {
-          if (mounted) {
-            setState(() {
-              _rides = rides;
-              _isLoading = false;
-            });
-          }
-        },
-        onError: (error) {
-          print('Error loading rides: $error');
-          _loadMockData();
-        },
-      );
+      final userId = _authService.currentUser!.uid;
+      print('Loading ride history for user: $userId, role: $_userRole');
+
+      // If role is empty, try to load rides as both rider and captain
+      if (_userRole.isEmpty) {
+        print('Role is empty, loading all rides for this user...');
+        
+        // Load rides where user is either rider or captain
+        _firestore.collection('rides')
+            .where('riderId', isEqualTo: userId)
+            .snapshots()
+            .listen((riderSnapshot) {
+          _firestore.collection('rides')
+              .where('captainId', isEqualTo: userId)
+              .snapshots()
+              .listen((captainSnapshot) {
+            final allRides = <RideModel>[];
+            
+            // Add rider rides
+            for (var doc in riderSnapshot.docs) {
+              allRides.add(RideModel.fromMap(doc.data(), doc.id));
+            }
+            
+            // Add captain rides
+            for (var doc in captainSnapshot.docs) {
+              allRides.add(RideModel.fromMap(doc.data(), doc.id));
+            }
+            
+            // Remove duplicates and sort
+            final uniqueRides = <String, RideModel>{};
+            for (var ride in allRides) {
+              uniqueRides[ride.id] = ride;
+            }
+            
+            final rides = uniqueRides.values.toList();
+            rides.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+            
+            print('Received ${rides.length} total rides from Firestore');
+            for (var ride in rides) {
+              print('Ride: ${ride.id}, Status: ${ride.status}, Pickup: ${ride.pickup}');
+            }
+            
+            if (mounted) {
+              setState(() {
+                _rides = rides;
+                _isLoading = false;
+              });
+            }
+          });
+        });
+      } else {
+        // Normal flow with role
+        _firestoreService.getUserRides(userId, _userRole).listen(
+          (rides) {
+            print('Received ${rides.length} rides from Firestore');
+            for (var ride in rides) {
+              print('Ride: ${ride.id}, Status: ${ride.status}, Pickup: ${ride.pickup}');
+            }
+            
+            if (mounted) {
+              setState(() {
+                _rides = rides;
+                _isLoading = false;
+              });
+            }
+          },
+          onError: (error) {
+            print('Error loading rides: $error');
+            if (mounted) {
+              setState(() {
+                _rides = [];
+                _isLoading = false;
+              });
+            }
+          },
+        );
+      }
     } catch (e) {
       print('Error setting up ride history listener: $e');
-      _loadMockData();
+      if (mounted) {
+        setState(() {
+          _rides = [];
+          _isLoading = false;
+        });
+      }
     }
-  }
-
-  void _loadMockData() {
-    // Load mock data for demonstration
-    setState(() {
-      _rides = _generateMockRides();
-      _isLoading = false;
-    });
-  }
-
-  List<RideModel> _generateMockRides() {
-    return [
-      RideModel(
-        id: '1',
-        riderId: 'user1',
-        captainId: 'captain1',
-        pickup: 'Home - 123 Main Street',
-        drop: 'Office - Business District',
-        status: AppConstants.rideStatusPaid,
-        price: 120.0,
-        vehicleType: AppConstants.vehicleMini,
-        createdAt: DateTime.now().subtract(const Duration(days: 1)),
-      ),
-      RideModel(
-        id: '2',
-        riderId: 'user1',
-        captainId: 'captain2',
-        pickup: 'Mall - Shopping Center',
-        drop: 'Home - 123 Main Street',
-        status: AppConstants.rideStatusPaid,
-        price: 80.0,
-        vehicleType: AppConstants.vehicleAuto,
-        createdAt: DateTime.now().subtract(const Duration(days: 3)),
-      ),
-      RideModel(
-        id: '3',
-        riderId: 'user1',
-        captainId: 'captain3',
-        pickup: 'Airport Terminal 1',
-        drop: 'Hotel Downtown',
-        status: AppConstants.rideStatusPaid,
-        price: 250.0,
-        vehicleType: AppConstants.vehicleMini,
-        createdAt: DateTime.now().subtract(const Duration(days: 7)),
-      ),
-      RideModel(
-        id: '4',
-        riderId: 'user1',
-        captainId: 'captain1',
-        pickup: 'Restaurant - Food Street',
-        drop: 'Friend\'s Place',
-        status: AppConstants.rideStatusPaid,
-        price: 50.0,
-        vehicleType: AppConstants.vehicleBike,
-        createdAt: DateTime.now().subtract(const Duration(days: 10)),
-      ),
-    ];
   }
 
   @override
@@ -380,17 +408,29 @@ class _StatusChip extends StatelessWidget {
     String text;
 
     switch (status) {
+      case AppConstants.rideStatusSearching:
+        color = Colors.blue;
+        text = 'Searching';
+        break;
+      case AppConstants.rideStatusAccepted:
+        color = Colors.purple;
+        text = 'Accepted';
+        break;
+      case AppConstants.rideStatusOngoing:
+        color = Colors.orange;
+        text = 'Ongoing';
+        break;
       case AppConstants.rideStatusCompleted:
         color = Colors.green;
         text = 'Completed';
         break;
       case AppConstants.rideStatusPaid:
-        color = Colors.blue;
+        color = Colors.teal;
         text = 'Paid';
         break;
-      case AppConstants.rideStatusOngoing:
-        color = Colors.orange;
-        text = 'Ongoing';
+      case 'CANCELLED':
+        color = Colors.red;
+        text = 'Cancelled';
         break;
       default:
         color = Colors.grey;
